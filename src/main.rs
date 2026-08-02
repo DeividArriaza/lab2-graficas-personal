@@ -1,20 +1,29 @@
 use minifb::{Key, Window, WindowOptions};
 use std::time::Duration;
 
+mod cowboys_life;
 mod framebuffer;
+mod patrones;
 
+use crate::cowboys_life::vive_o_muere;
+use crate::cowboys_life::bool_a_color;
 use crate::framebuffer::Framebuffer;
 
+// Píxeles de ventana por célula.
+const ESCALA: usize = 5;
+
 fn main() {
-    let window_width = 800;
-    let window_height = 600;
-    let framebuffer_width = 80;
-    let framebuffer_height = 60;
+    let framebuffer_width = 200;
+    let framebuffer_height = 144;
+    // Derivada del tablero: ScaleMode::Stretch escala cada eje por separado y
+    // deformaría las células si las proporciones no coincidieran.
+    let window_width = framebuffer_width * ESCALA;
+    let window_height = framebuffer_height * ESCALA;
 
     let mut framebuffer = Framebuffer::new(framebuffer_width, framebuffer_height);
 
     let mut window = Window::new(
-        "UVG Graphics",
+        "Lab2-Conway's Game of Life",
         window_width,
         window_height,
         WindowOptions::default(),
@@ -22,58 +31,64 @@ fn main() {
     .unwrap();
 
     framebuffer.set_background_color(0x000000);
-
-    // Estado de la animación: posición y dirección del objeto.
-    let mut x = 0_i32;
-    let mut x2 = 1_i32;
-    let mut x3 = 2_i32;
-    let mut speed_x = 1_i32;
-
-    let mut y = 40_i32;
-    let mut speed_y = 1_i32;
-
-    // Pausa entre cuadros para limitar la animación a ~60 FPS.
-    let frame_delay = Duration::from_millis(16);
-
     framebuffer.set_current_color(0xFFFFFF);
+    // 200 y 144 son múltiplos de 8, así que la armada calza exacta al dar la
+    // vuelta. Sin toroide las naves se estrellan contra el borde.
+    framebuffer.set_wrap(true);
+
+    // Inicio de la vida. Escenario activo:
+    patrones::lluvia_de_canones(&mut framebuffer);
+
+    // Escenarios alternativos que también cubren el tablero completo:
+    // patrones::tormenta(&mut framebuffer, 8, 7);
+    // patrones::guerra_de_canones(&mut framebuffer, 7);
+    // patrones::armada(&mut framebuffer, 8);
+    // patrones::rickroll(&mut framebuffer);
+    // patrones::sopa_simetrica(&mut framebuffer, 35, 12345);
+    // patrones::sopa(&mut framebuffer, 35, 999);
+    // patrones::mosaico_pulsares(&mut framebuffer);
+    // patrones::lluvia_de_canones(&mut framebuffer);
+
+    // Patrones locales:
+    // patrones::gosper_glider_gun(&mut framebuffer, 3, 3);
+    // patrones::glider(&mut framebuffer, 10, 10);
+    // patrones::lwss(&mut framebuffer, 10, 40);
+    // patrones::r_pentomino(&mut framebuffer, 64, 48);
+    // patrones::acorn(&mut framebuffer, 60, 48);
+
+    // ~12 generaciones por segundo.
+    let frame_delay = Duration::from_millis(80);
+
+    //Vector donde se almacenarán todos los pixeles con sus nuevos estados
+    let mut colores_pixeles: Vec<bool> = Vec::new();
+    let mut indice = 0;
+   
 
     // Ciclo de render: cada iteración actualiza el estado, redibuja y presenta.
     while window.is_open() && !window.is_key_down(Key::Escape) {
-        // Rebote horizontal: al tocar un borde se invierte la dirección
-        // y se cambia el color del objeto.
-        if x3 as usize >= framebuffer_width {
-            framebuffer.set_current_color(0xF17102);
-            speed_x = -1;
+        
+         //Estado de células antes de limpiar
+        for y in 0..framebuffer_height{
+            for x in 0..framebuffer_width{
+                colores_pixeles.push(vive_o_muere(&framebuffer, x as i32, y as i32));
+            }
         }
-        if x <= 0 {
-            framebuffer.set_current_color(0x00FF00);
-            speed_x = 1;
-        }
-
-        x += speed_x;
-        x2 += speed_x;
-        x3 += speed_x;
-
-        // Rebote vertical.
-        if y as usize >= framebuffer_height {
-            speed_y = -1;
-        }
-        if y <= 0 {
-            speed_y = 1;
-        }
-
-        y += speed_y;
-
-        // Limpiar el cuadro anterior y dibujar el objeto en su nueva posición.
         framebuffer.clear();
-        framebuffer.point(x as usize, y as usize);
-        framebuffer.point(x2 as usize, y as usize);
-        framebuffer.point(x3 as usize, y as usize);
 
+      
+        for y in 0..framebuffer_height{
+            for x in 0..framebuffer_width{
+                framebuffer.set_current_color(bool_a_color(colores_pixeles[indice]));
+                framebuffer.point(x,y);
+                indice +=1;
+            }
+        }
+        indice=0; //Reajustamos el indice a 0
+        colores_pixeles.clear(); //Limpiamos los puntos
         window
             .update_with_buffer(&framebuffer.buffer, framebuffer_width, framebuffer_height)
             .unwrap();
-
+        
         std::thread::sleep(frame_delay);
     }
 }
